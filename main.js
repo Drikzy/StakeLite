@@ -132,7 +132,8 @@ async function handleAuth() {
         });
 
         if (error) {
-            alert("Identifiants incorrects !");
+            console.error("Erreur connexion :", error);
+            alert("Erreur de connexion : " + error.message);
             return;
         }
         

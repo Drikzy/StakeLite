@@ -92,9 +92,18 @@ function activerCompteARebours(dateDernierBonus) {
 // 🎯 QUÊTES DYNAMIQUES
 // ==========================================
 
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 async function chargerQuetes() {
     const container = document.getElementById('quetes-container');
-    
+
     const { data, error } = await client.rpc('get_quetes_du_jour', {
         p_pseudo: monPseudo
     });
@@ -104,8 +113,7 @@ async function chargerQuetes() {
         container.innerHTML = `
             <div style="background: rgba(255,0,0,0.1); border: 1px solid #ff4444; padding: 15px; border-radius: 8px;">
                 <p style="text-align: center; color: #ff4444; font-weight: bold; margin-bottom: 5px;">Erreur de base de données :</p>
-                <p style="text-align: center; color: #ffaaaa; font-family: monospace; font-size: 0.9rem;">${error.message || 'Erreur inconnue'}</p>
-                <p style="text-align: center; color: #888; font-family: monospace; font-size: 0.8rem; margin-top: 5px;">${error.details || 'Regarde la console F12 pour plus d\'infos'}</p>
+                <p style="text-align: center; color: #ffaaaa; font-family: monospace; font-size: 0.9rem;">${escapeHtml(error.message || 'Erreur inconnue')}</p>
             </div>
         `;
         return;
@@ -123,33 +131,38 @@ async function chargerQuetes() {
         card.className = 'game-card';
         card.style.cssText = 'width: 100%; padding: 15px; flex-direction: row; justify-content: space-between; gap: 10px; margin-bottom: 15px;';
 
-        let btnHTML = '';
-    
-        // On s'assure que l'affichage ne dépasse pas le max (ex: 12/10 -> 10/10)
-        let proActuelle = quete.progression > quete.objectif ? quete.objectif : quete.progression;
-        let objAtteint = proActuelle >= quete.objectif;
+        const proActuelle = Math.min(Number(quete.progression) || 0, Number(quete.objectif) || 0);
+        const objAtteint = proActuelle >= Number(quete.objectif);
+
+        const infoDiv = document.createElement('div');
+        infoDiv.style.textAlign = 'left';
+        infoDiv.innerHTML = `
+            <h4 style="margin-bottom: 5px;">${escapeHtml(quete.titre)}</h4>
+            <p style="font-size: 0.85rem; color: var(--text-sec);">${escapeHtml(quete.description)}</p>
+        `;
+
+        const btn = document.createElement('button');
+        btn.style.minWidth = '120px';
 
         if (quete.est_completee) {
-            // Déjà récupérée aujourd'hui -> Bouton désactivé
-            btnHTML = `<button class="main-btn" style="background: #333; color: #888; cursor: not-allowed; min-width: 120px;" disabled>Déjà fait</button>`;
-            
+            btn.className = 'main-btn';
+            btn.style.cssText += 'background: #333; color: #888; cursor: not-allowed;';
+            btn.disabled = true;
+            btn.textContent = 'Déjà fait';
         } else if (!objAtteint && quete.type_action !== 'clic') {
-            // Objectif pas encore atteint (ex: Mines 3/10) -> Bouton gris avec progression
-            btnHTML = `<button class="main-btn" style="background: #2a2a2a; color: #aaa; cursor: not-allowed; min-width: 120px;" disabled>${proActuelle} / ${quete.objectif}</button>`;
-            
+            btn.className = 'main-btn';
+            btn.style.cssText += 'background: #2a2a2a; color: #aaa; cursor: not-allowed;';
+            btn.disabled = true;
+            btn.textContent = `${proActuelle} / ${Number(quete.objectif) || 0}`;
         } else {
-            // Soit c'est un clic simple, soit l'objectif (ex: 10/10) est atteint -> Bouton cliquable
-            const lienStr = quete.lien_action ? `'${quete.lien_action}'` : 'null';
-            btnHTML = `<button id="btn-quete-${quete.id}" class="auth-btn signup-btn" style="min-width: 120px;" onclick="accomplirQuete('${quete.id}', ${lienStr})">+${quete.recompense} FC</button>`;
+            btn.id = `btn-quete-${quete.id}`;
+            btn.className = 'auth-btn signup-btn';
+            btn.textContent = `+${Number(quete.recompense) || 0} FC`;
+            btn.addEventListener('click', () => accomplirQuete(quete.id, quete.lien_action));
         }
 
-        card.innerHTML = `
-            <div style="text-align: left;">
-                <h4 style="margin-bottom: 5px;">${quete.titre}</h4>
-                <p style="font-size: 0.85rem; color: var(--text-sec);">${quete.description}</p>
-            </div>
-            ${btnHTML}
-        `;
+        card.appendChild(infoDiv);
+        card.appendChild(btn);
         container.appendChild(card);
     });
 }
@@ -161,12 +174,10 @@ async function accomplirQuete(queteId, lienAction) {
         btn.innerText = '⏳...';
     }
 
-    // Ouvrir le lien associé (ex: Discord) dans un nouvel onglet
-    if (lienAction && lienAction !== 'null') {
-        window.open(lienAction, '_blank');
+    if (typeof lienAction === 'string' && lienAction !== 'null' && (lienAction.startsWith('https://') || lienAction.startsWith('/'))) {
+        window.open(lienAction, '_blank', 'noopener,noreferrer');
     }
 
-    // Appeler Supabase
     const { data, error } = await client.rpc('valider_quete', {
         p_pseudo: monPseudo,
         p_quete_id: queteId
@@ -183,16 +194,13 @@ async function accomplirQuete(queteId, lienAction) {
         return;
     }
 
-    // Succès
     if (typeof showToast === 'function') {
         showToast(`✅ ${data.message}`, "info");
     }
-    
-    // Maj de l'affichage global
+
     const fcElement = document.getElementById('global-balance-fc');
     if (fcElement) fcElement.innerText = (parseFloat(fcElement.innerText) + data.gain).toFixed(2);
 
-    // Recharger la liste pour afficher le bouton "Déjà fait"
     chargerQuetes();
 }
 

@@ -79,8 +79,11 @@ async function startGame() {
         p_monnaie: typeMonnaieActive
     });
 
-    if (error) {
-        showToast("Erreur de transaction !", "error");
+    if (error || data?.status === 'erreur') {
+        document.getElementById('montant-mise').disabled = false;
+        document.getElementById('play-btn').style.display = 'block';
+        document.getElementById('cashout-btn').style.display = 'none';
+        showToast(data?.message || "Erreur de transaction !", "error");
         return;
     }
 

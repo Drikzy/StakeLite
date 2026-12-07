@@ -3,10 +3,10 @@ let isBjPlaying = false;
 let currentBjId = null;
 
 function modifyBet(multiplier) {
-    if(isBjPlaying) return;
-    let input = document.getElementById('montant-mise-bj');
-    let val = parseFloat(input.value);
-    input.value = Math.floor(val * multiplier);
+    if (isBjPlaying) return;
+    const input = document.getElementById('montant-mise-bj');
+    const val = parseFloat(input.value) || 1;
+    input.value = Math.max(1, Math.floor(val * multiplier));
 }
 
 async function syncBalance() {
@@ -149,9 +149,15 @@ async function startBlackjack() {
     document.getElementById('player-score').innerText = `Toi : ${calculateScore(pHandSafe)}`;
     await wait(600);
 
-    dContainer.appendChild(renderCard(dHandSafe[1], true));
+    dContainer.appendChild(renderCard(null, true));
     
-    syncBalance(); 
+    syncBalance();
+
+    if (calculateScore(pHandSafe) === 21) {
+        setBjMessage("Blackjack !");
+        await stand();
+        return;
+    }
     toggleActionBtns(false);
     setBjMessage("Tirer ou Rester ?");
 }
@@ -176,6 +182,8 @@ async function hit() {
 
     if (data.status === 'perdu') {
         endBlackjack("Bust ! Perdu.", 0, 'var(--red)', null, pHandSafe);
+    } else if (calculateScore(pHandSafe) === 21) {
+        await stand();
     } else {
         toggleActionBtns(false);
     }
